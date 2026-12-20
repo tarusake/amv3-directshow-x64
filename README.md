@@ -7,7 +7,7 @@ AMV3を収録したAVIをMPC-BE x64などのDirectShowプレーヤーで再生�
 ## インストール
 
 1. 再生ソフトを閉じます。
-2. [GitHub Releases](https://github.com/tarusake/amv3-x64-bridge/releases)から最新版の `AMV3-DirectShow-x64-0.2.0-Setup.exe` を実行します。
+2. [GitHub Releases](https://github.com/tarusake/amv3-x64-bridge/releases)から最新版の `AMV3-DirectShow-x64-0.2.1-Setup.exe` を実行します。
 
 すでに公式AMV3 64bit版が登録されている場合は、そのまま利用します。未登録の場合のみ作者のサイトから公式ZIPを取得し、SHA-256を照合してAMV3用DLLと付属READMEを `C:\Program Files\AMV Video Decoder x64` に配置・登録します。AMV2MT、32bitコーデック、MPC-BEの設定は変更しません。
 
@@ -50,7 +50,7 @@ directshow\build.cmd
 installer\build.cmd
 ```
 
-ビルド済みフィルターは `directshow\Amv3Decoder.ax`、インストーラーは `dist\AMV3-DirectShow-x64-0.2.0-Setup.exe` に出力されます。
+ビルド済みフィルターは `directshow\Amv3Decoder.ax`、インストーラーは `dist\AMV3-DirectShow-x64-0.2.1-Setup.exe` に出力されます。
 
 開発用に直接登録するには、公式64bit版を先に入れたうえで64bit管理者PowerShellから次を実行できます。
 
@@ -76,3 +76,24 @@ regsvr32 /u "$env:ProgramFiles\AMV3 DirectShow Decoder\Amv3Decoder.ax"
 ```
 
 以前の32bitワーカー方式のソースはGitの履歴（初期コミット）に保存されています。現在のリリースには含まれません。
+
+## ライセンス / License
+
+本リポジトリの独自実装（DirectShowフィルター、インストール処理、テスト等）は
+[MIT License](LICENSE) で公開します。Copyright (c) 2026 tarusake.
+開発にはOpenAI Codexの支援を利用しました。
+
+Microsoft DirectShow Base Classes、Inno Setup、RemObjects Pascal Script、
+および7-Zip等の各コンポーネントは、それぞれの元のライセンスに従います。
+詳細な著作権・ライセンス・対応ソースコードの情報は
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) を参照してください。
+通常のインストーラーでもこれらのライセンス文書をインストール先に配置します。
+7-ZipのInno Setup向け改変ライブラリの対応ソースもリリースに添付しています。
+
+公式AMV3デコーダーはamaman氏の著作物であり、本プロジェクトのMITライセンスの
+対象外です。公式配布ZIPやDLLは本リポジトリおよびインストーラーに同梱せず、
+利用者の環境で必要に応じて作者の配布元から直接取得します。
+
+Project-authored code is licensed under the MIT License. Third-party
+components retain their original licenses. See LICENSE and
+THIRD_PARTY_NOTICES.txt. The official AMV3 decoder is a separate dependency.

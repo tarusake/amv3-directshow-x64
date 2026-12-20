@@ -1,6 +1,7 @@
 #define AppName "AMV3 DirectShow x64 Decoder"
-#define AppVersion "0.2.0"
+#define AppVersion "0.2.1"
 #define AppPublisher "AMV3 x64 Bridge project"
+#define FilterSha256 GetSHA256OfFile(SourcePath + "..\directshow\Amv3Decoder.ax")
 
 [Setup]
 AppId={{33FB9BE1-BA92-4A3E-9C46-53B08DD33E3F}
@@ -23,7 +24,7 @@ ArchiveExtraction=full
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion=0.2.0.0
+VersionInfoVersion=0.2.1.0
 VersionInfoDescription={#AppName} Setup
 UninstallDisplayName={#AppName}
 
@@ -32,8 +33,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Files]
-Source: "..\directshow\Amv3Decoder.ax"; DestDir: "{app}"; Flags: ignoreversion regserver 64bit
+Source: "..\directshow\Amv3Decoder.ax"; DestDir: "{app}"; Flags: onlyifdoesntexist regserver 64bit; Check: FilterAlreadyCurrent
+Source: "..\directshow\Amv3Decoder.ax"; DestDir: "{app}"; Flags: ignoreversion regserver 64bit; Check: not FilterAlreadyCurrent
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [CustomMessages]
 english.DownloadTitle=Installing the official AMV3 x64 decoder
@@ -60,6 +64,21 @@ begin
     CustomMessage('DownloadDescription'), nil);
 end;
 
+{ Do not replace an identical filter that Explorer or another player may have loaded. }
+function FilterAlreadyCurrent: Boolean;
+var
+  FilterFile: String;
+begin
+  FilterFile := ExpandConstant('{app}\Amv3Decoder.ax');
+  Result := False;
+  if not FileExists(FilterFile) then
+    Exit;
+  try
+    Result := CompareText(GetSHA256OfFile(FilterFile), '{#FilterSha256}') = 0;
+  except
+    Log(GetExceptionMessage);
+  end;
+end;
 function OfficialCodecAvailable: Boolean;
 var
   Driver: String;
