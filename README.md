@@ -6,11 +6,18 @@ AMV3を収録したAVIをMPC-BE x64などのDirectShowプレーヤーで再生�
 
 ## インストール
 
-1. [作者の公開記事](https://amalabo.blog35.fc2.com/blog-entry-253.html)から[公式64bitデコーダーのZIP](http://www.amarectv.com/download/amv3dec64ver300i.zip)を取得します。
-2. ZIPを固定の場所に展開して、同梱の `install.bat` を管理者権限で実行します。詳細は同梱READMEを参照してください。
-3. プレーヤーを閉じ、[GitHub Releases](https://github.com/tarusake/amv3-x64-bridge/releases)の `AMV3-DirectShow-x64-0.1.0-Setup.exe` を実行してください。
+1. 再生ソフトを閉じます。
+2. [GitHub Releases](https://github.com/tarusake/amv3-x64-bridge/releases)から最新版の `AMV3-DirectShow-x64-0.2.0-Setup.exe` を実行します。
 
-インストーラーは公式デコーダーの64bit登録を確認し、専用DirectShowフィルターだけをインストールします。公式コーデックは同梱していません。
+すでに公式AMV3 64bit版が登録されている場合は、そのまま利用します。未登録の場合のみ作者のサイトから公式ZIPを取得し、SHA-256を照合してAMV3用DLLと付属READMEを `C:\Program Files\AMV Video Decoder x64` に配置・登録します。AMV2MT、32bitコーデック、MPC-BEの設定は変更しません。
+
+自動取得にはインターネット接続が必要です。配布ファイルのハッシュが変わった場合や取得できない場合は中断します。
+
+- [作者の公開記事](https://amalabo.blog35.fc2.com/blog-entry-253.html)
+- [公式64bitデコーダーのZIP](http://www.amarectv.com/download/amv3dec64ver300i.zip)（`amv3dec64ver300i.zip`）
+- ZIPのSHA-256: `7e19bd859777241482ad3057c9be893285fc0f8f0c17ef7eb30fbbb260242531`
+
+公式ZIPやDLLはインストーラーに同梱しません。オフラインの場合は公式ZIPを固定の場所に展開し、同梱の `install.bat` を管理者権限で実行してから本インストーラーを実行できます。
 
 MPC-BEの内蔵AVIスプリッターは有効のまま使用できます。AMV3専用フィルターは登録済みのDirectShowフィルターとして自動選択され、MPC-BEの外部フィルター優先設定は通常不要です。
 
@@ -26,7 +33,7 @@ Media Foundation、録画、AMV2MT/AMV4のDirectShow専用フィルターは対�
 
 ## ビルド
 
-Visual Studio Build Tools（C++デスクトップ開発、x64 MSVC、Windows SDK）、Git、Inno Setup 6.3以降を用意してください。
+Visual Studio Build Tools（C++デスクトップ開発、x64 MSVC、Windows SDK）、Git、Inno Setup 6.7.3以降を用意してください。
 
 MicrosoftのDirectShow Base Classesを取得します。
 
@@ -43,7 +50,7 @@ directshow\build.cmd
 installer\build.cmd
 ```
 
-ビルド済みフィルターは `directshow\Amv3Decoder.ax`、インストーラーは `dist\AMV3-DirectShow-x64-0.1.0-Setup.exe` に出力されます。
+ビルド済みフィルターは `directshow\Amv3Decoder.ax`、インストーラーは `dist\AMV3-DirectShow-x64-0.2.0-Setup.exe` に出力されます。
 
 開発用に直接登録するには、公式64bit版を先に入れたうえで64bit管理者PowerShellから次を実行できます。
 
@@ -62,7 +69,7 @@ tests\GraphTest.exe "path\to\amv3.avi"
 
 ## アンインストール
 
-Windowsの「インストールされているアプリ」から **AMV3 DirectShow x64 Decoder** をアンインストールしてください。公式64bitデコーダーの登録は変更されません。手動登録した場合は、管理者権限で次を実行してください。
+Windowsの「インストールされているアプリ」から **AMV3 DirectShow x64 Decoder** をアンインストールしてください。自動取得した公式64bitデコーダーは別の共有デコーダーとして残ります。公式版そのものを削除するには、利用中のソフトを閉じて公式AMV3 DLLを管理者権限で登録解除してください。手動登録した場合は、管理者権限で次を実行してください。
 
 ```powershell
 regsvr32 /u "$env:ProgramFiles\AMV3 DirectShow Decoder\Amv3Decoder.ax"
