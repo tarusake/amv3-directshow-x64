@@ -1,5 +1,5 @@
 #define AppName "AMV3 DirectShow x64 Decoder"
-#define AppVersion "0.2.1"
+#define AppVersion "0.2.2"
 #define AppPublisher "AMV3 DirectShow x64 Decoder project"
 #define FilterSha256 GetSHA256OfFile(SourcePath + "..\directshow\Amv3Decoder.ax")
 
@@ -24,7 +24,7 @@ ArchiveExtraction=full
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion=0.2.1.0
+VersionInfoVersion=0.2.2.0
 VersionInfoDescription={#AppName} Setup
 UninstallDisplayName={#AppName}
 
