@@ -12,3 +12,4 @@
 *.zip
 ds-samples/
 .vs/
+dist/

@@ -1,7 +1,12 @@
 param([string]$Source=$PSScriptRoot)
 $ErrorActionPreference='Stop'
 if(-not [Environment]::Is64BitProcess){throw '64-bit PowerShell is required.'}
-$destination=Join-Path $env:ProgramFiles 'AMV3 Bridge'
+$driver=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Drivers32' -Name 'vidc.amv3' -ErrorAction SilentlyContinue).'vidc.amv3'
+$file=if($driver){Get-Item -LiteralPath $driver -ErrorAction SilentlyContinue}
+if(!$file -or [IO.Path]::GetFileName($file.FullName) -ine 'Amv3Dec64.dll'){
+    throw 'Install the official AMV3 x64 decoder before installing this filter.'
+}
+$destination=Join-Path $env:ProgramFiles 'AMV3 DirectShow Decoder'
 New-Item -ItemType Directory -Force $destination | Out-Null
 $target=Join-Path $destination 'Amv3Decoder.ax'
 Copy-Item -LiteralPath (Join-Path $Source 'Amv3Decoder.ax') -Destination $target -Force

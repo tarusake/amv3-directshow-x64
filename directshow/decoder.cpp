@@ -1,6 +1,7 @@
 #include <streams.h>
 #include <dvdmedia.h>
 #include <limits>
+#include <malloc.h>
 #include <new>
 #include <vector>
 #include <vfw.h>
@@ -38,19 +39,106 @@ static const BITMAPINFOHEADER *BitmapInfo(const CMediaType &type,
   return header;
 }
 
-static DWORD FrameSize(LONG width, LONG height) {
-  if (width <= 0 || height <= 0)
+static const GUID *OutputSubtype(const BITMAPINFOHEADER &header) {
+  if (header.biCompression == BI_RGB && header.biBitCount == 32)
+    return &MEDIASUBTYPE_RGB32;
+  if (header.biCompression == mmioFOURCC('Y', 'U', 'Y', '2') &&
+      header.biBitCount == 16)
+    return &MEDIASUBTYPE_YUY2;
+  if (header.biCompression == mmioFOURCC('Y', 'V', '1', '2') &&
+      header.biBitCount == 12)
+    return &MEDIASUBTYPE_YV12;
+  return nullptr;
+}
+
+static DWORD FrameSize(const BITMAPINFOHEADER &header) {
+  if (header.biWidth <= 0 || header.biHeight <= 0 || !OutputSubtype(header))
     return 0;
-  const auto stride = (static_cast<unsigned long long>(width) * 3 + 3) & ~3ull;
-  const auto bytes = stride * height;
+  const auto width = static_cast<unsigned long long>(header.biWidth);
+  const auto height = static_cast<unsigned long long>(header.biHeight);
+  if (header.biCompression != BI_RGB &&
+      (width % 2 || (header.biBitCount == 12 && height % 2)))
+    return 0;
+  const auto pixels = width * height;
+  if (pixels > kMaxFrame)
+    return 0;
+  const auto bytes = pixels * header.biBitCount / 8;
   return bytes <= kMaxFrame ? static_cast<DWORD>(bytes) : 0;
 }
 
+// Resolve the native registration before opening it, including the short path
+// written by the official installer. Do not open the old bridge or another
+// codec.
+static bool OfficialCodecRegistered() {
+  wchar_t registered[MAX_PATH]{};
+  DWORD bytes = sizeof(registered);
+  if (RegGetValueW(
+          HKEY_LOCAL_MACHINE,
+          L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32",
+          L"vidc.amv3", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr,
+          registered, &bytes) != ERROR_SUCCESS)
+    return false;
+  wchar_t longPath[MAX_PATH]{};
+  DWORD length = GetLongPathNameW(registered, longPath, MAX_PATH);
+  if (!length || length >= MAX_PATH)
+    return false;
+  const wchar_t *filename = wcsrchr(longPath, L'\\');
+  return _wcsicmp(filename ? filename + 1 : longPath, L"Amv3Dec64.dll") == 0;
+}
+static HIC OpenOfficialCodec() {
+  if (!OfficialCodecRegistered())
+    return nullptr;
+  HIC codec = ICOpen(ICTYPE_VIDEO, kAmv3, ICMODE_DECOMPRESS);
+  if (!codec)
+    return nullptr;
+  ICINFO info{};
+  if (!ICGetInfo(codec, &info, sizeof(info)) ||
+      _wcsicmp(info.szName, L"Amv3Decoder64") != 0) {
+    ICClose(codec);
+    return nullptr;
+  }
+  return codec;
+}
+
+static HRESULT NativeFormat(const CMediaType &input, BITMAPINFOHEADER &output) {
+  size_t bytes = 0;
+  const auto header = BitmapInfo(input, bytes);
+  if (!header || bytes > 65536)
+    return VFW_E_INVALIDMEDIATYPE;
+  try {
+    auto begin = reinterpret_cast<const BYTE *>(header);
+    std::vector<BYTE> source(begin, begin + bytes);
+    auto src = reinterpret_cast<BITMAPINFOHEADER *>(source.data());
+    HIC codec = OpenOfficialCodec();
+    if (!codec)
+      return VFW_E_CANNOT_RENDER;
+    LONG length = ICDecompressGetFormatSize(codec, src);
+    if (length != sizeof(BITMAPINFOHEADER)) {
+      ICClose(codec);
+      return VFW_E_INVALIDMEDIATYPE;
+    }
+    output = {};
+    LONG result = ICDecompressGetFormat(codec, src, &output);
+    ICClose(codec);
+    if (result < 0 || output.biSize != sizeof(BITMAPINFOHEADER) ||
+        output.biWidth != header->biWidth ||
+        output.biHeight != header->biHeight || output.biPlanes != 1)
+      return VFW_E_INVALIDMEDIATYPE;
+    DWORD required = FrameSize(output);
+    if (!required)
+      return VFW_E_INVALIDMEDIATYPE;
+    output.biSizeImage = required;
+    return S_OK;
+  } catch (const std::bad_alloc &) {
+    return E_OUTOFMEMORY;
+  }
+}
 class Amv3Decoder final : public CTransformFilter {
   HIC codec_ = nullptr;
   std::vector<BYTE> inputFormat_;
   BITMAPINFOHEADER outputFormat_{};
   bool started_ = false;
+  BYTE *alignedPixels_ = nullptr;
 
   HRESULT PrepareFormats(const CMediaType &input, const CMediaType &output) {
     size_t size = 0, outputSize = 0;
@@ -65,8 +153,7 @@ class Amv3Decoder final : public CTransformFilter {
       return E_OUTOFMEMORY;
     }
     outputFormat_ = *destination;
-    outputFormat_.biSizeImage =
-        FrameSize(destination->biWidth, destination->biHeight);
+    outputFormat_.biSizeImage = FrameSize(*destination);
     return outputFormat_.biSizeImage ? S_OK : VFW_E_INVALIDMEDIATYPE;
   }
 
@@ -78,6 +165,8 @@ class Amv3Decoder final : public CTransformFilter {
     }
     codec_ = nullptr;
     started_ = false;
+    _aligned_free(alignedPixels_);
+    alignedPixels_ = nullptr;
   }
 
 public:
@@ -102,8 +191,11 @@ public:
       return VFW_E_TYPE_NOT_ACCEPTED;
     size_t bytes = 0;
     auto header = BitmapInfo(*input, bytes);
-    if (!header || header->biCompression != kAmv3 ||
-        !FrameSize(header->biWidth, header->biHeight) || bytes > 65536)
+    if (!header || header->biCompression != kAmv3 || header->biWidth <= 0 ||
+        header->biHeight <= 0 || bytes > 65536 ||
+        static_cast<unsigned long long>(header->biWidth) * header->biHeight *
+                4 >
+            kMaxFrame)
       return VFW_E_TYPE_NOT_ACCEPTED;
     return S_OK;
   }
@@ -112,21 +204,27 @@ public:
                          const CMediaType *output) override {
     if (FAILED(CheckInputType(input)) || !output ||
         output->majortype != MEDIATYPE_Video ||
-        output->subtype != MEDIASUBTYPE_RGB24 ||
         output->formattype != FORMAT_VideoInfo)
       return VFW_E_TYPE_NOT_ACCEPTED;
-    size_t inputBytes = 0, outputBytes = 0;
-    auto source = BitmapInfo(*input, inputBytes);
-    auto destination = BitmapInfo(*output, outputBytes);
-    if (!destination || destination->biCompression != BI_RGB ||
-        destination->biBitCount != 24 || destination->biPlanes != 1 ||
-        destination->biWidth != source->biWidth ||
-        destination->biHeight != source->biHeight ||
-        !FrameSize(destination->biWidth, destination->biHeight))
+    size_t outputBytes = 0;
+    const auto destination = BitmapInfo(*output, outputBytes);
+    if (!destination || destination->biSize != sizeof(BITMAPINFOHEADER) ||
+        destination->biPlanes != 1 || !FrameSize(*destination))
+      return VFW_E_TYPE_NOT_ACCEPTED;
+    const GUID *subtype = OutputSubtype(*destination);
+    if (!subtype || output->subtype != *subtype)
+      return VFW_E_TYPE_NOT_ACCEPTED;
+    BITMAPINFOHEADER native{};
+    HRESULT hr = NativeFormat(*input, native);
+    if (FAILED(hr))
+      return hr;
+    if (destination->biCompression != native.biCompression ||
+        destination->biBitCount != native.biBitCount ||
+        destination->biWidth != native.biWidth ||
+        destination->biHeight != native.biHeight)
       return VFW_E_TYPE_NOT_ACCEPTED;
     return S_OK;
   }
-
   HRESULT GetMediaType(int position, CMediaType *type) override {
     if (!m_pInput || !m_pInput->IsConnected())
       return VFW_E_NOT_CONNECTED;
@@ -149,18 +247,15 @@ public:
           reinterpret_cast<const VIDEOINFOHEADER2 *>(input.pbFormat);
       info.AvgTimePerFrame = video->AvgTimePerFrame;
     }
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = source->biWidth;
-    info.bmiHeader.biHeight = source->biHeight;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 24;
-    info.bmiHeader.biCompression = BI_RGB;
-    info.bmiHeader.biSizeImage = FrameSize(source->biWidth, source->biHeight);
-    if (!info.bmiHeader.biSizeImage)
+    HRESULT hr = NativeFormat(input, info.bmiHeader);
+    if (FAILED(hr))
+      return hr;
+    const GUID *subtype = OutputSubtype(info.bmiHeader);
+    if (!subtype)
       return VFW_E_INVALIDMEDIATYPE;
     type->InitMediaType();
     type->SetType(&MEDIATYPE_Video);
-    type->SetSubtype(&MEDIASUBTYPE_RGB24);
+    type->SetSubtype(subtype);
     type->SetFormatType(&FORMAT_VideoInfo);
     type->SetTemporalCompression(FALSE);
     type->SetSampleSize(info.bmiHeader.biSizeImage);
@@ -177,7 +272,7 @@ public:
     auto header = BitmapInfo(m_pOutput->CurrentMediaType(), bytes);
     if (!header)
       return VFW_E_INVALIDMEDIATYPE;
-    DWORD required = FrameSize(header->biWidth, header->biHeight);
+    DWORD required = FrameSize(*header);
     if (!required)
       return VFW_E_INVALIDMEDIATYPE;
     requested->cBuffers = max(2, requested->cBuffers);
@@ -196,7 +291,7 @@ public:
                                 m_pOutput->CurrentMediaType());
     if (FAILED(hr))
       return hr;
-    codec_ = ICOpen(ICTYPE_VIDEO, kAmv3, ICMODE_DECOMPRESS);
+    codec_ = OpenOfficialCodec();
     if (!codec_)
       return VFW_E_CANNOT_RENDER;
     auto input = reinterpret_cast<BITMAPINFOHEADER *>(inputFormat_.data());
@@ -205,6 +300,12 @@ public:
       return VFW_E_INVALIDMEDIATYPE;
     }
     started_ = true;
+    alignedPixels_ =
+        static_cast<BYTE *>(_aligned_malloc(outputFormat_.biSizeImage, 128));
+    if (!alignedPixels_) {
+      CloseCodec();
+      return E_OUTOFMEMORY;
+    }
     return S_OK;
   }
 
@@ -235,10 +336,11 @@ public:
     DWORD flags = input->IsSyncPoint() == S_OK ? 0 : ICDECOMPRESS_NOTKEYFRAME;
     if (input->IsPreroll() == S_OK)
       flags |= ICDECOMPRESS_PREROLL;
-    LONG result =
-        ICDecompress(codec_, flags, source, compressed, &outputFormat_, pixels);
+    LONG result = ICDecompress(codec_, flags, source, compressed,
+                               &outputFormat_, alignedPixels_);
     if (result != ICERR_OK)
       return E_FAIL;
+    memcpy(pixels, alignedPixels_, outputFormat_.biSizeImage);
     hr = output->SetActualDataLength(outputFormat_.biSizeImage);
     if (FAILED(hr))
       return hr;
@@ -247,12 +349,14 @@ public:
 };
 
 const AMOVIESETUP_MEDIATYPE inputType = {&MEDIATYPE_Video, &MEDIASUBTYPE_Amv3};
-const AMOVIESETUP_MEDIATYPE outputType = {&MEDIATYPE_Video,
-                                          &MEDIASUBTYPE_RGB24};
+const AMOVIESETUP_MEDIATYPE outputTypes[] = {
+    {&MEDIATYPE_Video, &MEDIASUBTYPE_RGB32},
+    {&MEDIATYPE_Video, &MEDIASUBTYPE_YUY2},
+    {&MEDIATYPE_Video, &MEDIASUBTYPE_YV12}};
 const AMOVIESETUP_PIN pins[] = {
     {L"Input", FALSE, FALSE, FALSE, FALSE, &CLSID_NULL, nullptr, 1, &inputType},
-    {L"Output", FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr, 1,
-     &outputType}};
+    {L"Output", FALSE, TRUE, FALSE, FALSE, &CLSID_NULL, nullptr, 3,
+     outputTypes}};
 const AMOVIESETUP_FILTER setup = {&CLSID_Amv3Decoder, L"AMV3 x64 Decoder",
                                   MERIT_NORMAL + 0x100, 2, pins};
 CFactoryTemplate g_Templates[] = {{L"AMV3 x64 Decoder", &CLSID_Amv3Decoder,
