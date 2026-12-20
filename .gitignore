@@ -1,0 +1,14 @@
+# Build artifacts
+*.obj
+*.exp
+*.lib
+*.pdb
+*.dll
+*.ax
+*.exe
+*.ilk
+*.bin
+*.avi
+*.zip
+ds-samples/
+.vs/
