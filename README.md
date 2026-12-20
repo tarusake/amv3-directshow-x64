@@ -7,7 +7,7 @@ AMV3を収録したAVIをMPC-BE x64などのDirectShowプレーヤーで再生�
 ## インストール
 
 1. 再生ソフトを閉じます。
-2. [GitHub Releases](https://github.com/tarusake/amv3-x64-bridge/releases)から最新版の `AMV3-DirectShow-x64-0.2.1-Setup.exe` を実行します。
+2. [GitHub Releases](https://github.com/tarusake/amv3-directshow-x64/releases)から最新版の `AMV3-DirectShow-x64-0.2.1-Setup.exe` を実行します。
 
 すでに公式AMV3 64bit版が登録されている場合は、そのまま利用します。未登録の場合のみ作者のサイトから公式ZIPを取得し、SHA-256を照合してAMV3用DLLと付属READMEを `C:\Program Files\AMV Video Decoder x64` に配置・登録します。AMV2MT、32bitコーデック、MPC-BEの設定は変更しません。
 

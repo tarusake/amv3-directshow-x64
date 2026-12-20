@@ -1,6 +1,6 @@
 #define AppName "AMV3 DirectShow x64 Decoder"
 #define AppVersion "0.2.1"
-#define AppPublisher "AMV3 x64 Bridge project"
+#define AppPublisher "AMV3 DirectShow x64 Decoder project"
 #define FilterSha256 GetSHA256OfFile(SourcePath + "..\directshow\Amv3Decoder.ax")
 
 [Setup]
@@ -8,8 +8,8 @@ AppId={{33FB9BE1-BA92-4A3E-9C46-53B08DD33E3F}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
-AppPublisherURL=https://github.com/tarusake/amv3-x64-bridge
-AppSupportURL=https://github.com/tarusake/amv3-x64-bridge/issues
+AppPublisherURL=https://github.com/tarusake/amv3-directshow-x64
+AppSupportURL=https://github.com/tarusake/amv3-directshow-x64/issues
 DefaultDirName={autopf}\AMV3 DirectShow Decoder
 DisableDirPage=yes
 DisableProgramGroupPage=yes

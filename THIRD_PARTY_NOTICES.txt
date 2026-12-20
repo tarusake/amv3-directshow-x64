@@ -126,7 +126,7 @@ https://github.com/jrsoftware/issrc/blob/is-6_7_3/Files/is7z.dll
 Corresponding modified library source is also distributed without charge
 alongside the installer in the GitHub release asset
 is7z-25.01-corresponding-source.zip. It includes the source and build scripts.
-https://github.com/tarusake/amv3-x64-bridge/releases
+https://github.com/tarusake/amv3-directshow-x64/releases
 
 To rebuild the installer with a compatible modified archive library, build
 the modified is7z library with its supplied build scripts and use it with the
