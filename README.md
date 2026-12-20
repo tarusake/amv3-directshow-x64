@@ -4,6 +4,14 @@ AMV3を収録したAVIをMPC-BE x64などのDirectShowプレーヤーで再生�
 
 このバージョンはamaman氏が2013年に公開した公式の64bit版AMV3デコーダー（3.00i）を使用します。MPC-BEは標準のAVI Decompressorをブロックしているため、AMV3だけに対応するDirectShowフィルターで公式デコーダーに接続します。32bitコーデック、ワーカー、VfWブリッジは不要です。
 
+### MPC-BEでAMV3再生に専用フィルターが必要な理由
+
+Windows標準のAVI Decompressorは、DirectShowから従来のVideo for Windows（VfW）コーデックを利用するためのフィルターです。MPC-BEでは、一部の古いVfWコーデックがアプリケーションをクラッシュさせるため、AVI Decompressorを自動接続の対象から除外しています。実際に、ffdshow VfW、Logitech Video (I420)、MLC lossless、Proxy Codec64などが問題のあるコーデックとして挙げられています。
+
+そのため、公式AMV3 64bitデコーダーをWindowsに登録しただけでは、MPC-BEが映像のデコードに使用できない場合があります。本フィルターはAMV3の入力だけを受け付け、公式64bitデコーダーを直接呼び出します。MPC-BEのブロック設定や他のコーデックの選択に関する設定を変更する必要はありません。
+
+参考: [MPC-BE の FGManager.cpp（AVI Decompressor をブロックする実装とコメント）](https://github.com/Aleksoid1978/MPC-BE/blob/c963ba7120a3073b29bfb4366d48b5185078f48d/src/apps/mplayerc/FGManager.cpp#L2752-L2760)
+
 ## インストール
 
 1. 再生ソフトを閉じます。
